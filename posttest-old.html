@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>課程後測 · 課後的心情</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="world"></div>
+
+<div class="mode-badge">課程後測</div>
+
+<div id="ui">
+  <div class="card">
+
+    <div class="screen on" id="s-start">
+      <div class="start-hero">
+        <span style="font-size:68px;display:block;margin-bottom:10px;">🌳</span>
+        <div class="start-title">課程告一個段落了！聊聊今天的心情</div>
+        <input class="name-in" id="nameIn" placeholder="你叫什麼名字？（代號也可以）" maxlength="20">
+        <div class="hint-name">請填寫和課前測相同的姓名／代號！</div>
+        <button class="btn btn-next" style="width:100%" onclick="startQuiz()">開始回顧！</button>
+      </div>
+    </div>
+
+    <div class="screen" id="s-quiz">
+      <div class="prog-label" id="progLbl"></div>
+      <div class="prog-wrap"><div class="prog-fill" id="progFill"></div></div>
+      <div class="q-text" id="qText"></div>
+      <div id="optsArea"></div>
+      <div class="nav">
+        <button class="btn btn-back" id="backBtn" onclick="goBack()">← 上一題</button>
+        <button class="btn btn-next" id="nextBtn" onclick="goNext()">下一題 →</button>
+      </div>
+    </div>
+
+    <div class="screen" id="s-end">
+      <div class="end-hero">
+        <span id="endEmoji" style="font-size:60px;display:block;margin-bottom:8px;">🏆</span>
+        <div class="end-title" id="endTitle"></div>
+        <div id="submitStatus" style="font-size:13px;font-weight:700;margin-bottom:10px;color:#A0784A;">傳送中…</div>
+        <div class="teacher-tag">教師專用紀錄・課程後測</div>
+        <div class="encourage" id="encourage"></div>
+        <div class="summary" id="summaryBox"></div>
+        <hr class="dashed">
+        <p style="font-size:11px;color:var(--bark-light);line-height:1.7;text-align:center;">
+          今天辛苦了，謝謝你完成這份紀錄
+        </p>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ========== SURVEY TYPE ==========
+const SURVEY_TYPE = 'post';
+const SURVEY_LABEL = '課程後測';
+
+// ========== QUESTIONS (12 items, 3 subscales x 4) ==========
+const QS = [
+  { id:'e1', cat:'情緒調節', text:'整堂課上完，我的心情是輕鬆的' },
+  { id:'e2', cat:'情緒調節', text:'整堂課下來，我知道自己在做什麼' },
+  { id:'e3', cat:'情緒調節', text:'整堂課下來，我的身體感覺放鬆、不緊張' },
+  { id:'e4', cat:'情緒調節', text:'今天遇到不順利的事時，我有試著讓自己冷靜下來' },
+  { id:'b1', cat:'行為調節', text:'今天大部分時間我都有跟著老師的指示做' },
+  { id:'b2', cat:'行為調節', text:'今天遇到困難時，我有試著自己處理看看' },
+  { id:'b3', cat:'行為調節', text:'今天輪到別人的時候，我大部分時間都有耐心等待' },
+  { id:'b4', cat:'行為調節', text:'今天大部分時間我的注意力都在任務上' },
+  { id:'s1', cat:'社會技巧', text:'今天我有和同學一起完成任務' },
+  { id:'s2', cat:'社會技巧', text:'今天同學需要幫忙時，我有試著幫他' },
+  { id:'s3', cat:'社會技巧', text:'今天和同學意見不同時，我有試著說出我的想法' },
+  { id:'s4', cat:'社會技巧', text:'今天大部分時間我都有跟著同學或團隊的安排' },
+];
+
+const SCALE = [
+  { e:'😫', l:'非常不同意' },
+  { e:'😟', l:'不同意' },
+  { e:'😐', l:'普通' },
+  { e:'🙂', l:'同意' },
+  { e:'😄', l:'非常同意' },
+];
+
+let cur = 0, answers = {}, name = '';
+
+// ========== QUIZ LOGIC ==========
+function startQuiz() {
+  name = document.getElementById('nameIn').value.trim();
+  if (!name) { document.getElementById('nameIn').focus(); return; }
+  show('s-quiz');
+  cur = 0;
+  renderQ();
+}
+
+function renderQ() {
+  const q = QS[cur];
+  document.getElementById('progLbl').textContent = `第 ${cur+1} 題，共 ${QS.length} 題`;
+  document.getElementById('progFill').style.width = (cur/QS.length*100) + '%';
+  document.getElementById('qText').textContent = q.text;
+
+  const area = document.getElementById('optsArea');
+  area.innerHTML = '';
+  const grid = document.createElement('div');
+  grid.className = 'scale-grid';
+  SCALE.forEach((o, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'scale-btn';
+    if (answers[q.id] === i+1) btn.classList.add('sel');
+    btn.innerHTML = `<span class="se">${o.e}</span><span class="sn">${i+1}</span><span class="sl">${o.l}</span>`;
+    btn.onclick = () => {
+      answers[q.id] = i+1;
+      grid.querySelectorAll('.scale-btn').forEach((b,j) => b.classList.toggle('sel', j===i));
+      updateNext();
+    };
+    grid.appendChild(btn);
+  });
+  area.appendChild(grid);
+
+  document.getElementById('backBtn').style.display = cur===0 ? 'none':'flex';
+  updateNext();
+}
+
+function updateNext() {
+  const q = QS[cur];
+  const btn = document.getElementById('nextBtn');
+  const last = cur === QS.length-1;
+  btn.textContent = last ? '完成！🎉' : '下一題 →';
+  btn.disabled = answers[q.id] === undefined;
+}
+
+function goNext() {
+  if (!QS[cur] || answers[QS[cur].id] === undefined) return;
+  if (cur < QS.length-1) {
+    cur++;
+    renderQ();
+  } else {
+    finish();
+  }
+}
+function goBack() {
+  if (cur > 0) { cur--; renderQ(); }
+}
+
+// ========== SCORING ==========
+function catAvg(prefix) {
+  const ids = QS.filter(q => q.id.startsWith(prefix)).map(q => q.id);
+  const vals = ids.map(id => answers[id]).filter(v => v !== undefined);
+  if (!vals.length) return null;
+  return vals.reduce((a,b)=>a+b,0) / vals.length;
+}
+function overallAvg() {
+  const vals = QS.map(q => answers[q.id]).filter(v => v !== undefined);
+  if (!vals.length) return null;
+  return vals.reduce((a,b)=>a+b,0) / vals.length;
+}
+
+// ========== SUBMIT TO GOOGLE SHEET ==========
+const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw-Gv1TrZ5-LWbGXtwk_jLjIEBU4ZZ0Swx8Q5huQCcONwbq7GXrMqzt8m7nUGgTq1PrLQ/exec';
+
+function submitToSheet() {
+  const payload = {
+    surveyType: SURVEY_TYPE,
+    name: name,
+    e1: answers.e1, e2: answers.e2, e3: answers.e3, e4: answers.e4,
+    b1: answers.b1, b2: answers.b2, b3: answers.b3, b4: answers.b4,
+    s1: answers.s1, s2: answers.s2, s3: answers.s3, s4: answers.s4,
+    emotion_avg: catAvg('e'),
+    behavior_avg: catAvg('b'),
+    social_avg: catAvg('s'),
+    overall_avg: overallAvg(),
+  };
+
+  fetch(SCRIPT_URL, {
+    method: 'POST',
+    mode: 'no-cors',
+    body: JSON.stringify(payload)
+  }).then(() => {
+    const badge = document.getElementById('submitStatus');
+    if (badge) { badge.textContent = '✅ 已傳送給老師！'; badge.style.color = '#2D6A27'; }
+  }).catch(() => {
+    const badge = document.getElementById('submitStatus');
+    if (badge) { badge.textContent = '⚠️ 傳送失敗，請告知老師'; badge.style.color = '#AA3030'; }
+  });
+}
+
+// ========== FINISH ==========
+function finish() {
+  show('s-end');
+  submitToSheet();
+
+  const avg = overallAvg();
+  let emoji='🏆', title=`${name}，你完成了今天的課程囉！`, enc='';
+
+  if (avg >= 4) {
+    enc=`今天你整體感覺很不錯，做得很棒 🎉\n把這種心情記下來，下次遇到挑戰時，可以想想今天你做到的樣子。你比自己想的更有力量 💪`;
+  } else if (avg >= 3) {
+    enc=`今天的感覺普普通通，這也是很正常的 🙂\n不是每一堂課都要感覺超棒，能誠實面對自己的狀態，就已經很不容易了 🍃`;
+  } else {
+    enc=`謝謝你誠實地告訴老師今天的感覺 💚\n如果今天過得不太順利，沒關係，這份紀錄能幫助老師更了解你、下次課程也能更適合你 🌿`;
+  }
+
+  document.getElementById('endEmoji').textContent = emoji;
+  document.getElementById('endTitle').textContent = title;
+  document.getElementById('encourage').textContent = enc;
+
+  const cats = [
+    {label:'情緒調節', prefix:'e'},
+    {label:'行為調節', prefix:'b'},
+    {label:'社會技巧', prefix:'s'},
+  ];
+  let html = '<h4>📋 教師紀錄摘要（課程後測）</h4>';
+  cats.forEach(c => {
+    html += `<div class="s-cat">${c.label}</div>`;
+    QS.filter(q => q.id.startsWith(c.prefix)).forEach(q => {
+      const v = answers[q.id];
+      html += `<div class="s-row"><span>${q.text}</span><span>${v!==undefined ? SCALE[v-1].e+' '+v : '—'}</span></div>`;
+    });
+    const a = catAvg(c.prefix);
+    html += `<div class="s-avg">平均：${a!==null ? a.toFixed(2) : '—'}</div>`;
+  });
+  html += `<hr class="dashed"><div class="s-avg">總平均：${avg!==null ? avg.toFixed(2) : '—'}</div>`;
+  document.getElementById('summaryBox').innerHTML = html;
+
+}
+
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('on'));
+  document.getElementById(id).classList.add('on');
+}
+
+</script>
+</body>
+</html>
